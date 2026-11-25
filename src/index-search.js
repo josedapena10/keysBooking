@@ -9551,9 +9551,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const transparentPixel =
             'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
-        // First slide loads immediately (eager + high). Remaining URLs stay in data-pending-src until
-        // the first image finishes, then we assign src in order (slide 2, then 3, …). If the user
-        // navigates ahead, updateCarousel() promotes pending slides for current/next/prev immediately.
+        // First slide loads immediately (eager + high). Remaining URLs stay in data-pending-src; once
+        // the first image finishes, only slide 2 is loaded. As the user navigates, updateCarousel()
+        // promotes pending slides for current/next/prev, so photos load just ahead of the guest.
         const carouselHTML = `
             <div class="custom-carousel" style="position: relative; width: 100%; height: 100%; border-radius: 5px; overflow: hidden;">
                 <div class="listing-card-image-skeleton" style="
@@ -9744,45 +9744,6 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         }
 
-        function loadPendingSlidesSequentiallyFrom(startIndex) {
-            if (!track || totalImages <= 1 || startIndex >= totalImages) return;
-
-            function loadAt(i) {
-                if (i >= totalImages) return;
-                const img = carouselSlideImg(i);
-                const pending = img && img.getAttribute('data-pending-src');
-                if (!pending) {
-                    loadAt(i + 1);
-                    return;
-                }
-                img.removeAttribute('data-pending-src');
-                img.loading = 'eager';
-                try {
-                    if ('fetchPriority' in img) {
-                        img.fetchPriority = 'auto';
-                    }
-                } catch (_) {
-                    /* ignore */
-                }
-                img.src = pending;
-                attachSingleImageRetry(img);
-
-                let proceeded = false;
-                function proceed() {
-                    if (proceeded) return;
-                    proceeded = true;
-                    loadAt(i + 1);
-                }
-                img.addEventListener('load', proceed, { once: true });
-                img.addEventListener('error', proceed, { once: true });
-                if (img.complete) {
-                    requestAnimationFrame(proceed);
-                }
-            }
-
-            loadAt(startIndex);
-        }
-
         const firstSlideImg = track ? track.querySelector('.carousel-slide img') : null;
         if (firstSlideImg) {
             attachSingleImageRetry(firstSlideImg);
@@ -9798,7 +9759,10 @@ document.addEventListener('DOMContentLoaded', function () {
                     afterFirstHandled = true;
                     nudgeFirstSlidePaint();
                     syncCurrentSlideSkeleton();
-                    loadPendingSlidesSequentiallyFrom(1);
+                    // Preload only the next photo. Later photos load as the guest swipes
+                    // (updateCarousel promotes current/next/prev), so a page of cards no
+                    // longer downloads every photo of every property up front.
+                    promotePendingCarouselSlide(1);
                     if (footerGate) footerGate();
                 }
                 firstSlideImg.addEventListener('load', afterFirstSlideReady, { once: true });
@@ -9835,7 +9799,10 @@ document.addEventListener('DOMContentLoaded', function () {
         const CLICK_TIME_THRESHOLD = 300; // Maximum time for a click (ms)
         const DIRECTION_LOCK_THRESHOLD = 10; // Minimum movement to determine direction
 
-        function updateCarousel(skipTransition = false) {
+        // How many photos to load ahead once the guest starts swiping this card.
+        const SWIPE_PRELOAD_AHEAD = 3;
+
+        function updateCarousel(skipTransition = false, isInitialRender = false) {
             if (track) {
                 if (skipTransition) {
                     track.style.transition = 'none';
@@ -9856,9 +9823,15 @@ document.addEventListener('DOMContentLoaded', function () {
             });
 
             promotePendingCarouselSlide(currentIndex);
-            if (totalImages > 1) {
-                promotePendingCarouselSlide((currentIndex + 1) % totalImages);
-                promotePendingCarouselSlide(currentIndex === 0 ? totalImages - 1 : currentIndex - 1);
+            // On first render only photo 1 loads here (photo 2 follows once it finishes, see
+            // afterFirstSlideReady). Once the guest interacts with this card, load the previous
+            // photo and the next few, so swiping stays smooth without downloading every photo.
+            if (totalImages > 1 && !isInitialRender) {
+                const ahead = Math.min(SWIPE_PRELOAD_AHEAD, totalImages - 1);
+                for (let step = 1; step <= ahead; step++) {
+                    promotePendingCarouselSlide((currentIndex + step) % totalImages);
+                }
+                promotePendingCarouselSlide((currentIndex - 1 + totalImages) % totalImages);
             }
 
             syncCurrentSlideSkeleton();
@@ -10041,7 +10014,7 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         });
 
-        updateCarousel(true);
+        updateCarousel(true, true);
 
         // Mark as initialized
         imagesContainer.classList.add('is-initialized');
