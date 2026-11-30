@@ -5831,6 +5831,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 slider.mount();
 
+                // The swipe gallery is only shown at mobile/tablet widths (<= 991px); desktop shows the
+                // photo header instead. Browsers still download photos inside the hidden gallery, so on
+                // desktop slides 2+ get a placeholder and keep their URL in data-kb-deferred-src until the
+                // window narrows to the gallery's size.
+                const GALLERY_MEDIA_QUERY = '(max-width: 991px)';
+                const deferGalleryPhotos = !isMobile;
+                const galleryPlaceholderSrc =
+                    'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
                 // Add slides for each image with optimized loading
                 propertyPhotos.forEach((photoUrl, index) => {
                     const rawUrl = photoUrl?.property_image?.url;
@@ -5843,8 +5852,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         ? xanoPropertyHeroImageUrl(rawUrl)
                         : xanoPropertyPreviewImageUrl(rawUrl);
 
-                    // Mobile: only the first image eager/high priority; others lazy
-                    // Desktop: first 3 eager for faster initial carousel
+                    // First image eager/high priority. Mobile: others lazy. Desktop: others deferred
+                    // (gallery hidden at that width; see deferGalleryPhotos above).
                     if (index === 0) {
                         li.innerHTML = `<img src="${src}" 
                              data-full-src="${rawUrl}"
@@ -5852,25 +5861,19 @@ document.addEventListener('DOMContentLoaded', () => {
                              loading="eager"
                              fetchpriority="high"
                              decoding="async">`;
-                    } else if (!isMobile && index < 3) {
-                        li.innerHTML = `<img src="${src}" 
+                    } else if (deferGalleryPhotos) {
+                        li.innerHTML = `<img src="${galleryPlaceholderSrc}"
+                             data-kb-deferred-src="${src}"
                              data-full-src="${rawUrl}"
                              alt="Property Photo"
-                             loading="eager"
-                             fetchpriority="low"
+                             loading="lazy"
                              decoding="async">`;
-                        if (index < 5) {
-
-                        }
                     } else {
                         li.innerHTML = `<img src="${src}" 
                              data-full-src="${rawUrl}"
                              alt="Property Photo"
                              loading="lazy"
                              decoding="async">`;
-                        if (index < 5) {
-
-                        }
                     }
 
                     slider.add(li);
@@ -5907,6 +5910,29 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 // Refresh the slider after adding slides
                 slider.refresh();
+
+                if (deferGalleryPhotos && window.matchMedia) {
+                    const galleryMedia = window.matchMedia(GALLERY_MEDIA_QUERY);
+                    const releaseDeferredGalleryPhotos = () => {
+                        if (!galleryMedia.matches) return;
+                        // Includes Splide's loop clones, which copy the slide markup.
+                        splide.querySelectorAll('img[data-kb-deferred-src]').forEach((img) => {
+                            img.src = img.getAttribute('data-kb-deferred-src');
+                            img.removeAttribute('data-kb-deferred-src');
+                        });
+                        if (galleryMedia.removeEventListener) {
+                            galleryMedia.removeEventListener('change', releaseDeferredGalleryPhotos);
+                        } else if (galleryMedia.removeListener) {
+                            galleryMedia.removeListener(releaseDeferredGalleryPhotos);
+                        }
+                    };
+                    if (galleryMedia.addEventListener) {
+                        galleryMedia.addEventListener('change', releaseDeferredGalleryPhotos);
+                    } else if (galleryMedia.addListener) {
+                        galleryMedia.addListener(releaseDeferredGalleryPhotos);
+                    }
+                    releaseDeferredGalleryPhotos();
+                }
 
                 scheduleOptimizePropertyPageImages();
 
@@ -7072,7 +7098,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 imageElements.forEach(element => {
                     if (element) {
                         if (window.selectedBoatData.photos && window.selectedBoatData.photos[0]) {
-                            element.src = window.selectedBoatData.photos[0].image.url;
+                            // Resized copy (~800px) instead of the original upload, which can be several MB.
+                            element.src = xanoPropertyPreviewImageUrl(window.selectedBoatData.photos[0].image.url);
                             // Optimize image loading
                             element.loading = 'eager';
                             element.fetchPriority = 'high';
@@ -20646,7 +20673,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         const cachedSrc = imageElement.dataset.kbCharterImageSrc || '';
                         if (cachedSrc !== nextSrc) {
                             imageElement.dataset.kbCharterImageSrc = nextSrc;
-                            imageElement.src = nextSrc;
+                            // Resized copy (~800px) instead of the original upload, which can be several MB.
+                            imageElement.src = xanoPropertyPreviewImageUrl(nextSrc);
                             if (!imageElement.loading) {
                                 imageElement.loading = 'eager';
                             }

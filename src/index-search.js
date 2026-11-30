@@ -9413,15 +9413,9 @@ document.addEventListener('DOMContentLoaded', function () {
             pool.removeChild(pool.firstChild);
         }
 
-        const pageOrder = [];
-        for (let d = 1; d <= totalPages; d++) {
-            if (page + d <= totalPages) {
-                pageOrder.push(page + d);
-            }
-            if (page - d >= 1) {
-                pageOrder.push(page - d);
-            }
-        }
+        // Warm only the next page's first photos. Warming every other page meant one photo per
+        // listing in the whole search (~225KB each) before the guest asked for another page.
+        const pageOrder = page + 1 <= totalPages ? [page + 1] : [];
 
         const heroes = [];
         for (const p of pageOrder) {
@@ -9435,9 +9429,9 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         }
 
+        if (heroes.length === 0) return;
+
         const STAGGER_MS = 35;
-        const tierHighThrough = perPage;
-        const tierAutoThrough = perPage * 3;
 
         function runPaginationHeroWarmup() {
             heroes.forEach((url, i) => {
@@ -9447,14 +9441,9 @@ document.addEventListener('DOMContentLoaded', function () {
                     img.decoding = 'async';
                     img.loading = 'eager';
                     try {
+                        // Speculative: never compete with photos on the page the guest is viewing.
                         if ('fetchPriority' in img) {
-                            if (i < tierHighThrough) {
-                                img.fetchPriority = 'high';
-                            } else if (i < tierAutoThrough) {
-                                img.fetchPriority = 'auto';
-                            } else {
-                                img.fetchPriority = 'low';
-                            }
+                            img.fetchPriority = 'low';
                         }
                     } catch (_) {
                         /* ignore */
