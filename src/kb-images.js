@@ -27,6 +27,20 @@
     var XANO_HOST = 'xruq-v9q0-hayo.n7c.xano.io';
 
     var PHOTO_EXT = /\.(jpe?g|png|webp|gif|heic|heif)$/i;
+    // Paths the Worker accepts. Must match PHOTO_PATH in cloudflare/kb-images/src/index.js:
+    // the Worker refuses anything else (e.g. a "+" from a space in the file name) with a 404,
+    // so those photos are served straight from Xano instead of breaking.
+    var CDN_SAFE_PATH = /^\/vault\/[A-Za-z0-9_\-./%]+\.(jpe?g|png|webp|gif|heic|heif)$/i;
+
+    /** Mirrors the Worker's hasUnsafePath + PHOTO_PATH checks. */
+    function cdnAcceptsPath(path) {
+        if (path.indexOf('//') !== -1 || /%(?:2e|2f|5c|25)/i.test(path)) return false;
+        var segments = path.split('/');
+        for (var i = 0; i < segments.length; i++) {
+            if (segments[i] === '.' || segments[i] === '..') return false;
+        }
+        return CDN_SAFE_PATH.test(path);
+    }
     var cdnHost = '';
     try {
         cdnHost = CDN_BASE ? new URL(CDN_BASE).host : '';
@@ -69,6 +83,7 @@
         if (!CDN_BASE || !isVaultPhoto(url)) return url || '';
         var u = parse(url);
         if (u.host !== XANO_HOST) return u.toString(); // other instance or already on CDN
+        if (!cdnAcceptsPath(u.pathname)) return u.toString(); // Worker would refuse this path
         return CDN_BASE.replace(/\/$/, '') + u.pathname + u.search;
     }
 
