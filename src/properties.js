@@ -485,6 +485,55 @@ function truncateToFit(element) {
 // Page loader management - keep loader visible until all content is ready
 (function initPageLoader() {
     let maxWaitHideLoaderTimeoutId = null;
+
+    // On a slow or flaky connection the property data can arrive late or fail. Never reveal an
+    // empty page: keep the loader up, say what is happening, and offer a retry if it doesn't load.
+    const DETAILS_RETRY_OFFER_AFTER_FAILURE_MS = 12000;
+    const DETAILS_RETRY_OFFER_AFTER_SLOW_MS = 20000;
+    let detailsRetryOfferTimeoutId = null;
+    let detailsFailureSeen = false;
+
+    function setLoaderStatus(message, withRetryButton) {
+        const loader = document.querySelector('[data-element="loader"]');
+        if (!loader) return;
+        let box = loader.querySelector('#kb-loader-status');
+        if (!box) {
+            box = document.createElement('div');
+            box.id = 'kb-loader-status';
+            box.setAttribute('role', 'status');
+            box.style.cssText =
+                'position:relative;z-index:1;max-width:280px;margin-top:20px;padding:0 16px;' +
+                'text-align:center;font-size:15px;line-height:1.4;color:#222;';
+            loader.appendChild(box);
+        }
+        box.textContent = message;
+        if (withRetryButton) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = 'Try again';
+            button.style.cssText =
+                'display:block;margin:14px auto 0;padding:10px 22px;border:none;border-radius:6px;' +
+                'background:#0a5fff;color:#fff;font-size:15px;cursor:pointer;';
+            button.addEventListener('click', () => window.location.reload());
+            box.appendChild(button);
+        }
+    }
+
+    function offerDetailsRetryAfter(ms) {
+        if (detailsRetryOfferTimeoutId != null) return;
+        detailsRetryOfferTimeoutId = setTimeout(() => {
+            detailsRetryOfferTimeoutId = null;
+            if (loadingTracker.propertyDetailsLoaded) return;
+            setLoaderStatus("We couldn't load this home. Check your connection and try again.", true);
+        }, ms);
+    }
+
+    function onPropertyDetailsFailed() {
+        if (loadingTracker.propertyDetailsLoaded || detailsFailureSeen) return;
+        detailsFailureSeen = true;
+        setLoaderStatus('Connection problem, still trying…', false);
+        offerDetailsRetryAfter(DETAILS_RETRY_OFFER_AFTER_FAILURE_MS);
+    }
     /** `validateExtrasAvailabilityOnLoad` + Xano can exceed 6s under load (see charter+stay logs). */
     const EXTRAS_PROCESSED_FALLBACK_MS = 15000;
     let extrasProcessedFallbackTimeoutId = null;
@@ -548,6 +597,10 @@ function truncateToFit(element) {
         if (maxWaitHideLoaderTimeoutId != null) {
             clearTimeout(maxWaitHideLoaderTimeoutId);
             maxWaitHideLoaderTimeoutId = null;
+        }
+        if (detailsRetryOfferTimeoutId != null) {
+            clearTimeout(detailsRetryOfferTimeoutId);
+            detailsRetryOfferTimeoutId = null;
         }
         const loader = document.querySelector('[data-element="loader"]');
         if (loader && loader.style.display !== 'none') {
@@ -617,6 +670,12 @@ function truncateToFit(element) {
 
                 if (event.name === 'Load_Property_Details') {
                     _kbLoadPropertyDetailsRequestEndCount += 1;
+                    // A failed request (dropped connection, server error) also ends here. Counting it
+                    // as loaded used to hide the loader over an empty page.
+                    if (event.ok === false || !(event.data && event.data.property)) {
+                        onPropertyDetailsFailed();
+                        return;
+                    }
                     window.kbLog && window.kbLog('Wized Load_Property_Details requestend count', {
                         count: _kbLoadPropertyDetailsRequestEndCount,
                         duration: event && event.duration
@@ -763,6 +822,15 @@ function truncateToFit(element) {
     maxWaitHideLoaderTimeoutId = setTimeout(() => {
         window.kbLog && window.kbLog(`loader: ⚠ fallback ${maxLoaderWaitMs}ms — hideLoader (max wait)`);
         maxWaitHideLoaderTimeoutId = null;
+        if (!loadingTracker.propertyDetailsLoaded) {
+            // Still waiting on the property itself: showing the page now would show an empty template.
+            // The loader hides as soon as the data arrives (checkAllContentLoaded).
+            if (!detailsFailureSeen) {
+                setLoaderStatus('Slow connection, still loading this home…', false);
+            }
+            offerDetailsRetryAfter(DETAILS_RETRY_OFFER_AFTER_SLOW_MS);
+            return;
+        }
         hideLoader();
     }, maxLoaderWaitMs);
 })();
@@ -5755,6 +5823,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (window._listingSplideGalleryInitialized) {
                     return;
                 }
+                if (!event.data || !event.data.property) {
+                    return; // failed request; the page loader handles retry messaging
+                }
                 const splideLogPrefix = '[Splide Init]';
                 const now = () => Math.round(performance.now());
 
@@ -7810,7 +7881,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // Update Free Cancellation Date Text
             const freeCancellationTextElements = document.querySelectorAll('[data-element="free_cancelation_date_text"]');
 
-            if (freeCancellationTextElements.length > 0 && r.Load_Property_Details && r.Load_Property_Details.data) {
+            if (freeCancellationTextElements.length > 0 && r.Load_Property_Details && r.Load_Property_Details.data && r.Load_Property_Details.data.property) {
                 const property = r.Load_Property_Details.data.property;
                 const cancellationPolicy = property.cancellation_policy;
 
@@ -8123,7 +8194,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const r = Wized.data.r;
             const n = Wized.data.n;
 
-            if (!r || !r.Load_Property_Details || !r.Load_Property_Details.data) return;
+            if (!r || !r.Load_Property_Details || !r.Load_Property_Details.data || !r.Load_Property_Details.data.property) return;
 
             const property = r.Load_Property_Details.data.property;
             const cancellationPolicy = property.cancellation_policy;
