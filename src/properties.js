@@ -5831,12 +5831,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 slider.mount();
 
-                // The swipe gallery is only shown at mobile/tablet widths (<= 991px); desktop shows the
-                // photo header instead. Browsers still download photos inside the hidden gallery, so on
-                // desktop slides 2+ get a placeholder and keep their URL in data-kb-deferred-src until the
-                // window narrows to the gallery's size.
+                // Slides 2+ start as a placeholder with their URL in data-kb-deferred-src, and the gallery
+                // loads them itself just ahead of the guest (see releaseGalleryPhotosAround below).
+                // loading="lazy" did not hold them back: every photo of the property downloaded on load,
+                // on phones and on desktop, where this gallery is hidden behind the photo header.
                 const GALLERY_MEDIA_QUERY = '(max-width: 991px)';
-                const deferGalleryPhotos = !isMobile;
+                const GALLERY_PRELOAD_AHEAD = 2;
+                let gallerySlideCount = 0;
                 const galleryPlaceholderSrc =
                     'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
@@ -5852,27 +5853,22 @@ document.addEventListener('DOMContentLoaded', () => {
                         ? xanoPropertyHeroImageUrl(rawUrl)
                         : xanoPropertyPreviewImageUrl(rawUrl);
 
-                    // First image eager/high priority. Mobile: others lazy. Desktop: others deferred
-                    // (gallery hidden at that width; see deferGalleryPhotos above).
-                    if (index === 0) {
+                    const slideIndex = gallerySlideCount++;
+                    // First image eager/high priority; the rest wait (see comment above).
+                    if (slideIndex === 0) {
                         li.innerHTML = `<img src="${src}" 
                              data-full-src="${rawUrl}"
+                             data-kb-slide-index="0"
                              alt="Property Photo"
                              loading="eager"
                              fetchpriority="high"
                              decoding="async">`;
-                    } else if (deferGalleryPhotos) {
+                    } else {
                         li.innerHTML = `<img src="${galleryPlaceholderSrc}"
                              data-kb-deferred-src="${src}"
                              data-full-src="${rawUrl}"
+                             data-kb-slide-index="${slideIndex}"
                              alt="Property Photo"
-                             loading="lazy"
-                             decoding="async">`;
-                    } else {
-                        li.innerHTML = `<img src="${src}" 
-                             data-full-src="${rawUrl}"
-                             alt="Property Photo"
-                             loading="lazy"
                              decoding="async">`;
                     }
 
@@ -5911,28 +5907,33 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Refresh the slider after adding slides
                 slider.refresh();
 
-                if (deferGalleryPhotos && window.matchMedia) {
-                    const galleryMedia = window.matchMedia(GALLERY_MEDIA_QUERY);
-                    const releaseDeferredGalleryPhotos = () => {
-                        if (!galleryMedia.matches) return;
-                        // Includes Splide's loop clones, which copy the slide markup.
-                        splide.querySelectorAll('img[data-kb-deferred-src]').forEach((img) => {
-                            img.src = img.getAttribute('data-kb-deferred-src');
-                            img.removeAttribute('data-kb-deferred-src');
-                        });
-                        if (galleryMedia.removeEventListener) {
-                            galleryMedia.removeEventListener('change', releaseDeferredGalleryPhotos);
-                        } else if (galleryMedia.removeListener) {
-                            galleryMedia.removeListener(releaseDeferredGalleryPhotos);
-                        }
-                    };
-                    if (galleryMedia.addEventListener) {
-                        galleryMedia.addEventListener('change', releaseDeferredGalleryPhotos);
-                    } else if (galleryMedia.addListener) {
-                        galleryMedia.addListener(releaseDeferredGalleryPhotos);
+                // Load the photo the guest is on, the one before it, and the next few. Only while the
+                // gallery is shown (<= 991px); on desktop it stays hidden and loads nothing past slide 1.
+                const galleryMedia = window.matchMedia ? window.matchMedia(GALLERY_MEDIA_QUERY) : null;
+                const galleryIsShown = () => (galleryMedia ? galleryMedia.matches : isMobile);
+                const releaseGalleryPhotosAround = (activeIndex) => {
+                    if (!galleryIsShown() || gallerySlideCount <= 1) return;
+                    const wanted = new Set();
+                    for (let step = -1; step <= GALLERY_PRELOAD_AHEAD; step++) {
+                        wanted.add(String((((activeIndex + step) % gallerySlideCount) + gallerySlideCount) % gallerySlideCount));
                     }
-                    releaseDeferredGalleryPhotos();
+                    // Includes Splide's loop clones, which copy the slide markup.
+                    splide.querySelectorAll('img[data-kb-deferred-src]').forEach((img) => {
+                        if (!wanted.has(img.getAttribute('data-kb-slide-index'))) return;
+                        img.src = img.getAttribute('data-kb-deferred-src');
+                        img.removeAttribute('data-kb-deferred-src');
+                    });
+                };
+                slider.on('move', (newIndex) => releaseGalleryPhotosAround(newIndex));
+                if (galleryMedia) {
+                    const onGalleryMediaChange = () => releaseGalleryPhotosAround(slider.index || 0);
+                    if (galleryMedia.addEventListener) {
+                        galleryMedia.addEventListener('change', onGalleryMediaChange);
+                    } else if (galleryMedia.addListener) {
+                        galleryMedia.addListener(onGalleryMediaChange);
+                    }
                 }
+                releaseGalleryPhotosAround(slider.index || 0);
 
                 scheduleOptimizePropertyPageImages();
 
