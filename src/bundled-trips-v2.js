@@ -976,6 +976,13 @@ window.Wized.push((Wized) => {
     const getCharterGuestLimit = (charter) => {
         const tripId = charter?.trip_id;
         const tripOption = charter?._fishingcharter?.tripOptions?.find((opt) => opt?.id === tripId);
+        const tripMaxGuests = Number(tripOption?.maxGuests);
+        if (Number.isFinite(tripMaxGuests) && tripMaxGuests > 0) {
+            const boatCapacity = Number(charter?._fishingcharter?.boatInfo?.[0]?.boatCapacity);
+            return Number.isFinite(boatCapacity) && boatCapacity > 0
+                ? Math.min(tripMaxGuests, boatCapacity)
+                : tripMaxGuests;
+        }
         if (tripOption?.pricePeople != null && tripOption.pricePeople !== '') {
             return Number(tripOption.pricePeople);
         }

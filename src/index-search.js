@@ -5673,8 +5673,13 @@ document.addEventListener('DOMContentLoaded', function () {
                             continue;
                         }
 
-                        // Price calculation - build up total cost before applying service fee
-                        let basePricePerDay = computeTripBasePricePerDay(trip, boatCapacity, needGuests);
+                        // Price calculation - build up total cost before applying service fee.
+                        // A trip's own maxGuests can lower (never raise) the boat's capacity.
+                        const tripMaxGuests = Number(trip.maxGuests);
+                        const tripCapacity = Number.isFinite(tripMaxGuests) && tripMaxGuests > 0
+                            ? Math.min(tripMaxGuests, boatCapacity)
+                            : boatCapacity;
+                        let basePricePerDay = computeTripBasePricePerDay(trip, tripCapacity, needGuests);
                         if (basePricePerDay === null) {
                             continue;
                         }

@@ -22995,7 +22995,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     // Guest filter
                     if (this.selectedGuests > 0) {
-                        const maxCapacity = charter.boatInfo && charter.boatInfo[0] ? charter.boatInfo[0].boatCapacity : 0;
+                        const maxCapacity = this.getCharterMaxGuests(charter) ?? 0;
                         if (maxCapacity < this.selectedGuests) {
                             debugReasons.capacity++;
                             return false;
@@ -23380,12 +23380,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     return 'Price on request';
                 }
 
-                // Get boat capacity to limit additional guests
-                const boatCapacity = charter.boatInfo && charter.boatInfo[0] ? charter.boatInfo[0].boatCapacity : 0;
 
                 // Calculate prices for each trip option based on selected guests
                 const calculatedPrices = charter.tripOptions.map(trip => {
                     if (!trip.price) return 0;
+                    if (!this.tripFitsGuests(trip, charter, this.selectedGuests)) return 0;
 
                     let actualPrice = trip.price;
                     const basePeople = trip.pricePeople || 1;
@@ -23393,8 +23392,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     // If we have selected guests and they exceed the base people count
                     if (this.selectedGuests > basePeople && additionalPersonRate > 0) {
-                        // Don't exceed boat capacity
-                        const effectiveGuests = Math.min(this.selectedGuests, boatCapacity);
+                        // Don't exceed this trip's guest limit
+                        const tripCap = this.getTripMaxGuests(trip, charter);
+                        const effectiveGuests = tripCap == null ? this.selectedGuests : Math.min(this.selectedGuests, tripCap);
                         const additionalPeople = Math.max(0, effectiveGuests - basePeople);
                         actualPrice += (additionalPeople * additionalPersonRate);
                     }
@@ -23434,6 +23434,31 @@ document.addEventListener('DOMContentLoaded', () => {
                 return `From $${minPrice.toLocaleString()}`;
             }
 
+            // Max guests for one trip: the trip's own maxGuests (if set) capped by the boat's capacity.
+            // Returns null when neither is known (no limit).
+            getTripMaxGuests(trip, charter) {
+                const caps = [Number(charter?.boatInfo?.[0]?.boatCapacity), Number(trip?.maxGuests)]
+                    .filter(n => Number.isFinite(n) && n > 0);
+                return caps.length ? Math.min(...caps) : null;
+            }
+
+            // Max guests for the whole charter: the most generous of its trips.
+            // Returns null when any trip has no known limit.
+            getCharterMaxGuests(charter) {
+                const trips = Array.isArray(charter?.tripOptions) && charter.tripOptions.length > 0
+                    ? charter.tripOptions
+                    : [null];
+                const caps = trips.map(trip => this.getTripMaxGuests(trip, charter));
+                if (caps.some(cap => cap == null)) return null;
+                return Math.max(...caps);
+            }
+
+            tripFitsGuests(trip, charter, guests) {
+                if (!guests) return true;
+                const cap = this.getTripMaxGuests(trip, charter);
+                return cap == null || guests <= cap;
+            }
+
             // Get trip options that match current filters (dates, fishing type, etc.)
             getFilteredTripOptions(charter) {
                 if (!charter.tripOptions || charter.tripOptions.length === 0) {
@@ -23441,6 +23466,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
 
                 return charter.tripOptions.filter(trip => {
+                    // Filter by trip-specific guest limit
+                    if (!this.tripFitsGuests(trip, charter, this.selectedGuests)) return false;
+
                     // Filter by fishing type
                     if (this.selectedFishingTypes.length > 0) {
                         const charterTypes = charter.fishingType || [];
@@ -23488,12 +23516,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     return 'No trips match filters';
                 }
 
-                // Get boat capacity to limit additional guests
-                const boatCapacity = charter.boatInfo && charter.boatInfo[0] ? charter.boatInfo[0].boatCapacity : 0;
 
                 // Calculate prices for each available trip option based on selected guests
                 const calculatedPrices = availableTrips.map(trip => {
                     if (!trip.price) return 0;
+                    if (!this.tripFitsGuests(trip, charter, this.selectedGuests)) return 0;
 
                     let actualPrice = trip.price;
                     const basePeople = trip.pricePeople || 1;
@@ -23501,8 +23528,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     // If we have selected guests and they exceed the base people count
                     if (this.selectedGuests > basePeople && additionalPersonRate > 0) {
-                        // Don't exceed boat capacity
-                        const effectiveGuests = Math.min(this.selectedGuests, boatCapacity);
+                        // Don't exceed this trip's guest limit
+                        const tripCap = this.getTripMaxGuests(trip, charter);
+                        const effectiveGuests = tripCap == null ? this.selectedGuests : Math.min(this.selectedGuests, tripCap);
                         const additionalPeople = Math.max(0, effectiveGuests - basePeople);
                         actualPrice += (additionalPeople * additionalPersonRate);
                     }
@@ -26578,9 +26606,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 this.detailsGuestPlus.addEventListener('click', () => {
                     // Check boat capacity limit
-                    const maxCapacity = this.currentCharterData && this.currentCharterData.boatInfo && this.currentCharterData.boatInfo[0]
-                        ? this.currentCharterData.boatInfo[0].boatCapacity
-                        : 99; // Default high limit if capacity not found
+                    const maxCapacity = this.getCharterMaxGuests(this.currentCharterData) ?? 99; // Default high limit if capacity not found
 
                     if (this.detailsSelectedGuests < maxCapacity) {
                         this.detailsSelectedGuests++;
@@ -27189,9 +27215,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (index > 0) card.remove();
                 });
 
-                // Filter trip options based on season and dates if selected
+                // Filter trip options based on season/dates and the trip's guest limit
                 let filteredTripOptions = charter.tripOptions.filter(trip => {
-                    return this.isTripSeasonValid(trip);
+                    return this.isTripSeasonValid(trip)
+                        && this.tripFitsGuests(trip, charter, this.detailsSelectedGuests);
                 });
 
                 // When editing a reserved charter, keep the trip with "Confirm Selection" first
@@ -27293,7 +27320,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (lengthTimeElement) {
                     const lengthText = `${trip.lengthOfTrip || 0} Hour Trip`;
                     const timeText = this.formatMilitaryTime(trip.tripStartTime || 0);
-                    lengthTimeElement.textContent = `${lengthText}, starts at ${timeText}`;
+                    const tripCap = this.getTripMaxGuests(trip, charter);
+                    const boatCap = this.getTripMaxGuests(null, charter);
+                    const capText = tripCap != null && (boatCap == null || tripCap < boatCap)
+                        ? ` · Max ${tripCap} ${tripCap === 1 ? 'guest' : 'guests'}`
+                        : '';
+                    lengthTimeElement.textContent = `${lengthText}, starts at ${timeText}${capText}`;
                 }
 
                 // Seasonal info
@@ -27693,6 +27725,12 @@ document.addEventListener('DOMContentLoaded', () => {
                         // Highlight error fields
                         this.highlightFishingCharterErrorFields(errorFields);
 
+                        return;
+                    }
+
+                    // Block parties larger than this trip allows
+                    if (!this.tripFitsGuests(trip, this.currentCharterData, this.detailsSelectedGuests)) {
+                        this.highlightFishingCharterErrorFields(['guests']);
                         return;
                     }
 
