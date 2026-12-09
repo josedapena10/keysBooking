@@ -199,11 +199,13 @@
         }
 
         fillFn(template, paid[0]);
+        let anchor = template;
         for (let i = 1; i < paid.length; i++) {
             const clone = template.cloneNode(true);
             clone.setAttribute(cloneAttr, 'true');
             fillFn(clone, paid[i]);
-            parent.appendChild(clone);
+            anchor.insertAdjacentElement('afterend', clone);
+            anchor = clone;
         }
     }
 
@@ -234,11 +236,13 @@
         }
 
         fillBlock(template, list[0]);
+        let anchor = template;
         for (let i = 1; i < list.length; i++) {
             const clone = template.cloneNode(true);
             clone.setAttribute('data-kb-existing-fee-clone', 'true');
             fillBlock(clone, list[i]);
-            parent.appendChild(clone);
+            anchor.insertAdjacentElement('afterend', clone);
+            anchor = clone;
         }
     }
 
