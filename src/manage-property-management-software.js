@@ -73,6 +73,12 @@ document.addEventListener('DOMContentLoaded', async function () {
     const API_BASE_URL = 'https://xruq-v9q0-hayo.n7c.xano.io/api:WurmsjHX';
     const REDIRECT_ON_ERROR = '/account';
 
+    // Xano identifies the host from this login token
+    function authHeaders(extra = {}) {
+        const token = window.Wized?.data?.c?.token;
+        return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
+    }
+
     // Ensure Wized is available and wait for Load_user so we have host id
     window.Wized = window.Wized || [];
     window.Wized.push((async (Wized) => {
@@ -127,7 +133,7 @@ document.addEventListener('DOMContentLoaded', async function () {
         }
 
         const url = `${API_BASE_URL}/integrations/manage_connection?host_id=${encodeURIComponent(hostId)}`;
-        const response = await fetch(url, { method: 'GET' });
+        const response = await fetch(url, { method: 'GET', headers: authHeaders() });
 
         if (!response.ok) {
             window.location.href = REDIRECT_ON_ERROR;
@@ -362,10 +368,10 @@ document.addEventListener('DOMContentLoaded', async function () {
         try {
             const response = await fetch(DELETE_API_URL, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: authHeaders({ 'Content-Type': 'application/json' }),
                 body: JSON.stringify({
                     connection_id: parseInt(connectionId, 10),
-                    keepListingActive: keepActive
+                    keepListingsActive: keepActive
                 })
             });
 

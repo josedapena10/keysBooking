@@ -239,6 +239,12 @@ document.addEventListener('DOMContentLoaded', async function () {
     // API Configuration
     const API_BASE_URL = 'https://xruq-v9q0-hayo.n7c.xano.io/api:WurmsjHX';
 
+    // Xano identifies the host from this login token
+    function authHeaders(extra = {}) {
+        const token = window.Wized?.data?.c?.token;
+        return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
+    }
+
     // Helper function to get host_id from Wized Load_user request
     function getHostId() {
         return new Promise((resolve) => {
@@ -638,7 +644,8 @@ document.addEventListener('DOMContentLoaded', async function () {
                 const params = new URLSearchParams({ connection_id: connectionId });
                 if (currentJobId != null) params.set('job_id', String(currentJobId));
                 const response = await fetch(`${url}?${params.toString()}`, {
-                    method: 'GET'
+                    method: 'GET',
+                    headers: authHeaders()
                 });
 
                 if (!response.ok) {
@@ -739,9 +746,7 @@ document.addEventListener('DOMContentLoaded', async function () {
                 // STEP 1: Validate API key and create connection
                 const connectResponse = await fetch(`${API_BASE_URL}/integrations/connect`, {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
+                    headers: authHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({
                         provider_key: selectedIntegration?.provider_key,
                         api_key: apiKey,
@@ -789,9 +794,7 @@ document.addEventListener('DOMContentLoaded', async function () {
                 // STEP 4: Start import in the background (do not await — when it returns, import is already done)
                 fetch(`${API_BASE_URL}/integrations/start_import`, {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
+                    headers: authHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({
                         connection_id: connectData.connection_id
                     })

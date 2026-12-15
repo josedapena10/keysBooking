@@ -645,10 +645,14 @@ document.addEventListener('DOMContentLoaded', function () {
                         delete: isDeleted
                     };
 
+                    // Xano identifies the host from this login token
+                    const token = window.Wized.data?.c?.token;
+
                     const response = await fetch('https://xruq-v9q0-hayo.n7c.xano.io/api:WurmsjHX/edit_property_deleteListing', {
                         method: 'POST',
                         headers: {
-                            'Content-Type': 'application/json'
+                            'Content-Type': 'application/json',
+                            ...(token && { Authorization: `Bearer ${token}` })
                         },
                         body: JSON.stringify(requestData)
                     });
