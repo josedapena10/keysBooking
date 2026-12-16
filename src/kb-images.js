@@ -6,12 +6,13 @@
  *
  *   <script src="https://josedapena10.github.io/keysBooking/src/kb-images.js"></script>
  *
- * It does two things for Xano vault photos:
+ * It does three things for Xano vault photos:
  *   1. Resizing — adds Xano's ?tpl= so we never download the original upload
  *      when a smaller version will do (large.jpg ≈ 800px, xlarge.jpg for galleries).
  *   2. CDN — when CDN_BASE is set, rewrites https://<instance>.xano.io/vault/...
  *      to https://<CDN_BASE>/vault/... so Cloudflare serves cached copies and
  *      repeat views no longer count against Xano's file bandwidth.
+ *   3. Fallback — if a photo fails to load from the CDN, loads it once straight from Xano.
  *
  * Safe to ship before the Cloudflare Worker exists: with CDN_BASE empty, it only
  * resizes. Turning the CDN on (or off again) is a one-line change below.
@@ -91,6 +92,29 @@
     function imageUrl(url, tpl) {
         return toCdn(tpl ? withTpl(url, tpl) : url);
     }
+
+    /** The same photo and size, straight from Xano. '' if the URL isn't a CDN photo. */
+    function toXano(url) {
+        var u = parse(url);
+        if (!u || !cdnHost || u.host !== cdnHost || !isVaultPhoto(url)) return '';
+        return 'https://' + XANO_HOST + u.pathname + u.search;
+    }
+
+    // Image errors don't bubble, so listen in the capture phase. One listener covers every
+    // photo, including slider clones. Xano URLs are left alone, so this can't loop.
+    document.addEventListener(
+        'error',
+        function (event) {
+            var img = event.target;
+            if (!img || img.tagName !== 'IMG') return;
+            var fallback = toXano(img.currentSrc || img.src);
+            if (!fallback) return;
+            // srcset wins over src, so a failed CDN srcset would hide the fallback.
+            if (img.hasAttribute('srcset')) img.removeAttribute('srcset');
+            img.src = fallback;
+        },
+        true
+    );
 
     window.KBImages = {
         CDN_BASE: CDN_BASE,

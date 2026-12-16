@@ -10,6 +10,7 @@ const W = 'https://kb-images.example.workers.dev';
 function setup(upstream = { status: 200, type: 'image/jpeg', body: 'JPEGDATA' }) {
     const store = new Map();
     const fetched = [];
+    const options = [];
     globalThis.caches = {
         default: {
             match: async (req) => {
@@ -21,8 +22,9 @@ function setup(upstream = { status: 200, type: 'image/jpeg', body: 'JPEGDATA' })
             },
         },
     };
-    globalThis.fetch = async (url) => {
+    globalThis.fetch = async (url, init) => {
         fetched.push(String(url));
+        options.push(init);
         return new Response(upstream.body, {
             status: upstream.status,
             headers: { 'content-type': upstream.type },
@@ -35,7 +37,7 @@ function setup(upstream = { status: 200, type: 'image/jpeg', body: 'JPEGDATA' })
         await Promise.all(pending);
         return res;
     };
-    return { run, fetched };
+    return { run, fetched, store, upstream, options };
 }
 
 // --- URL allow-listing --------------------------------------------------------
@@ -119,6 +121,34 @@ test('passes Xano 404s through without caching them', async () => {
     assert.equal((await run(`${W}/vault/a/b.jpg`)).status, 404);
     assert.equal((await run(`${W}/vault/a/b.jpg`)).status, 404);
     assert.equal(fetched.length, 2);
+});
+
+test('a Xano failure is not cached: the next request gets the photo', async () => {
+    const { run, upstream, store } = setup({ status: 502, type: 'text/html', body: 'Bad Gateway' });
+    const url = `${W}/vault/a/b.jpg?tpl=large.jpg`;
+    const failed = await run(url);
+    assert.equal(failed.status, 502);
+    assert.equal(failed.headers.get('cache-control'), 'no-store');
+    assert.equal(store.size, 0);
+    Object.assign(upstream, { status: 200, type: 'image/jpeg', body: 'JPEGDATA' });
+    const ok = await run(url);
+    assert.equal(ok.status, 200);
+    assert.equal(await ok.text(), 'JPEGDATA');
+});
+
+test('ignores errors and redirects already cached under the plain or versioned URL', async () => {
+    for (const status of [502, 303]) {
+        const { run, store, options } = setup();
+        const bad = () => new Response('bad', { status, headers: { 'content-type': 'text/html' } });
+        store.set(`${X}/vault/a/b.jpg?tpl=large.jpg`, bad());
+        store.set(`${X}/vault/a/b.jpg?tpl=large.jpg&kbcache=2`, bad());
+        const res = await run(`${W}/vault/a/b.jpg?tpl=large.jpg`);
+        assert.equal(res.status, 200);
+        assert.equal(res.headers.get('x-kb-cache'), 'MISS');
+        assert.equal(options[0].cache, 'no-store'); // must not read fetch()'s own bad copy
+        const again = await run(`${W}/vault/a/b.jpg?tpl=large.jpg`);
+        assert.equal(again.headers.get('x-kb-cache'), 'HIT');
+    }
 });
 
 test('HEAD returns headers only', async () => {

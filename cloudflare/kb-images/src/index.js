@@ -25,7 +25,11 @@ const PHOTO_PATH = /^\/vault\/[A-Za-z0-9_\-./%]+\.(jpe?g|png|webp|gif|heic|heif)
 
 // Vault files never change once uploaded (a new upload gets a new URL), so cache for a year.
 const BROWSER_CACHE = 'public, max-age=31536000, immutable';
-const EDGE_TTL_SECONDS = 60 * 60 * 24 * 365;
+
+// Part of every cache key. Raise it to abandon everything cached so far. It also keeps our
+// entries apart from the ones fetch() stores under the plain Xano URL in the same cache:
+// that is how Xano 502 pages once got cached for a year and served as photos.
+const CACHE_VERSION = '2';
 
 function reject(status, message) {
     return new Response(message, {
@@ -72,6 +76,17 @@ export function buildOriginUrl(requestUrl) {
     return origin.toString();
 }
 
+function cacheKeyFor(originUrl) {
+    const key = new URL(originUrl);
+    key.searchParams.set('kbcache', CACHE_VERSION);
+    return new Request(key.toString(), { method: 'GET' });
+}
+
+/** Only a complete, successful picture may be cached or served. */
+function isGoodImage(response) {
+    return response.status === 200 && (response.headers.get('content-type') || '').startsWith('image/');
+}
+
 export default {
     async fetch(request, env, ctx) {
         if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -83,20 +98,19 @@ export default {
             return reject(404, 'Not found');
         }
 
-        // Cache key = the normalized origin URL, so every page that asks for the same
+        // Cache key = the normalized origin URL (plus CACHE_VERSION), so every page that asks for the same
         // photo + size shares one cached copy, whatever extra query params it sent.
         const cache = caches.default;
-        const cacheKey = new Request(originUrl, { method: 'GET' });
+        const cacheKey = cacheKeyFor(originUrl);
 
         let response = await cache.match(cacheKey);
-        if (!response) {
-            const upstream = await fetch(originUrl, {
-                method: 'GET',
-                cf: { cacheEverything: true, cacheTtl: EDGE_TTL_SECONDS },
-            });
+        if (!response || !isGoodImage(response)) {
+            // no-store: skip fetch()'s own cache, which would keep errors too. Only cache.put()
+            // below saves anything, and only after the response is known to be a picture.
+            const upstream = await fetch(originUrl, { method: 'GET', cache: 'no-store' });
 
             const type = upstream.headers.get('content-type') || '';
-            if (!upstream.ok || !type.startsWith('image/')) {
+            if (!isGoodImage(upstream)) {
                 // Don't cache errors or anything that isn't a picture.
                 return reject(upstream.status === 404 ? 404 : 502, 'Image unavailable');
             }
