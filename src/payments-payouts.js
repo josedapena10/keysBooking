@@ -323,9 +323,7 @@ function handleUserPayouts(payouts) {
                                 // Make API request to get account login link
                                 const response = await fetch('https://xruq-v9q0-hayo.n7c.xano.io/api:FNhKS6jt/account_login', {
                                     method: 'POST',
-                                    headers: {
-                                        'Content-Type': 'application/json'
-                                    },
+                                    headers: payoutAuthHeaders({ 'Content-Type': 'application/json' }),
                                     body: JSON.stringify({
                                         account_id: payout.connect_account_id
                                     })
@@ -403,9 +401,7 @@ function handleUserPayouts(payouts) {
                 // Make API request to add account
                 const response = await fetch('https://xruq-v9q0-hayo.n7c.xano.io/api:FNhKS6jt/add_account', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
+                    headers: payoutAuthHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({
                         user_id: userId
                     })
@@ -478,7 +474,7 @@ async function handlePayments(userId) {
 
     try {
         // Get payments and payouts data
-        const response = await fetch(`https://xruq-v9q0-hayo.n7c.xano.io/api:WurmsjHX/payments_payouts?user_id=${userId}`);
+        const response = await fetch(`https://xruq-v9q0-hayo.n7c.xano.io/api:WurmsjHX/payments_payouts?user_id=${userId}`, { headers: payoutAuthHeaders() });
         const data = await response.json();
 
         // Handle user payments and payouts - await both operations
@@ -1136,3 +1132,9 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 });
+
+// Xano identifies the user from this login token
+function payoutAuthHeaders(extra = {}) {
+    const token = window.Wized?.data?.c?.token;
+    return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
+}

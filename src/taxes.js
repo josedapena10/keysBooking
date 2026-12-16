@@ -116,7 +116,7 @@ window.Wized.push((async (Wized) => {
 
     // Check if user has already submitted W9
     try {
-        const response = await fetch(`https://xruq-v9q0-hayo.n7c.xano.io/api:WurmsjHX/user_taxes?user_id=${hostId}`);
+        const response = await fetch(`https://xruq-v9q0-hayo.n7c.xano.io/api:WurmsjHX/user_taxes?user_id=${hostId}`, { headers: taxAuthHeaders() });
         const data = await response.json();
 
         // Show appropriate section based on whether user has submitted W9
@@ -610,9 +610,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Create new record
                 response = await fetch('https://xruq-v9q0-hayo.n7c.xano.io/api:WurmsjHX/user_taxes', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
+                    headers: taxAuthHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify(formData)
                 });
 
@@ -690,3 +688,9 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 });
+
+// Xano identifies the user from this login token
+function taxAuthHeaders(extra = {}) {
+    const token = window.Wized?.data?.c?.token;
+    return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
+}
