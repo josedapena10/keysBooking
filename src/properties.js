@@ -11590,6 +11590,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     // Determine if this date should be disabled
                     let isDisabled = false;
                     let isSoftDisabled = false;
+                    let isMinStaySoft = false;
                     let disabledTooltip = null;
 
                     // Rule: If private dock is selected, disable check-in date (even before any dates are selected)
@@ -11607,13 +11608,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
                             if (daysInRange < minDaysRequired) {
                                 isSoftDisabled = true;
+                                isMinStaySoft = true;
                                 disabledTooltip = `Minimum ${minDaysRequired} day rental required`;
                             }
                         }
                     }
 
-                    // Style the button
-                    if (isSoftDisabled) {
+                    // Style the button. Minimum-stay dates stay visually available so they
+                    // are not mistaken for booked dates; hover/click still explains the minimum.
+                    if (isMinStaySoft) {
+                        dateBtn.style.background = 'white';
+                        dateBtn.style.color = 'black';
+                        dateBtn.style.cursor = 'pointer';
+                        dateBtn.style.border = '1px solid #ddd';
+                        dateBtn.style.opacity = '1';
+                    } else if (isSoftDisabled) {
                         dateBtn.style.background = 'white';
                         dateBtn.style.color = '#999';
                         dateBtn.style.cursor = 'pointer';
@@ -11799,6 +11808,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     // Determine if this date should be disabled
                     let isDisabled = false;
                     let isSoftDisabled = false;
+                    let isMinStaySoft = false;
                     let disabledTooltip = null;
 
                     // Rule: If private dock is selected, soft-disable check-in date
@@ -11814,13 +11824,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
                             if (daysInRange < minDaysRequired) {
                                 isSoftDisabled = true;
+                                isMinStaySoft = true;
                                 disabledTooltip = `Minimum ${minDaysRequired} day rental required`;
                             }
                         }
                     }
 
-                    // Apply styling
-                    if (isSoftDisabled) {
+                    // Apply styling. Minimum-stay dates look selectable; the tooltip still blocks a short range.
+                    if (isMinStaySoft) {
+                        dateBtn.style.cursor = 'pointer';
+                        dateBtn.style.opacity = '1';
+                        dateBtn.style.background = 'white';
+                        dateBtn.style.color = 'black';
+                        dateBtn.style.border = '1px solid #ddd';
+                    } else if (isSoftDisabled) {
                         dateBtn.style.cursor = 'pointer';
                         dateBtn.style.opacity = '0.5';
                         dateBtn.style.background = 'white';
@@ -18785,11 +18802,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     } else if (isSoftDisabled) {
                         if (isMinStayRentalSoft) {
                             dateBtn.setAttribute('data-min-stay-soft', 'true');
-                            dateBtn.style.background = '#fafafa';
+                            dateBtn.style.background = 'white';
                             dateBtn.style.color = 'black';
                             dateBtn.style.border = '1px solid #ddd';
                             dateBtn.style.cursor = 'pointer';
-                            dateBtn.style.opacity = '0.5';
+                            dateBtn.style.opacity = '1';
                         } else {
                             dateBtn.setAttribute('data-soft-disabled', 'true');
                             // Match unavailable visual styling for blocked-but-informational dates.
@@ -19003,11 +19020,11 @@ document.addEventListener('DOMContentLoaded', () => {
                         btn.style.opacity = '0.5';
                         btn.style.cursor = 'not-allowed';
                     } else if (btn.getAttribute('data-min-stay-soft') === 'true') {
-                        btn.style.background = '#fafafa';
+                        btn.style.background = 'white';
                         btn.style.color = 'black';
                         btn.style.borderColor = '#ddd';
                         btn.style.borderStyle = 'solid';
-                        btn.style.opacity = '0.5';
+                        btn.style.opacity = '1';
                         btn.style.cursor = 'pointer';
                     } else if (btn.getAttribute('data-soft-disabled') === 'true') {
                         btn.style.background = '#f5f5f5';
