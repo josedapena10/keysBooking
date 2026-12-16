@@ -3879,7 +3879,7 @@ function initializeDescriptionStep() {
     const characterCount = document.getElementById('descriptionInputField_characterCount');
     const descriptionError = document.getElementById('description-error');
     const descriptionSubText = document.getElementById('description-subText');
-    const maxChars = 4000;
+    const maxChars = 10000;
 
     if (descriptionInputField) {
         // Set the contentEditable attribute to true
@@ -4864,7 +4864,7 @@ function validateDescription() {
     const descriptionInput = document.querySelector('[data-element="description_input"]');
     const descriptionError = document.getElementById('description-error');
     const descriptionSubText = document.getElementById('description-subText');
-    const maxChars = 4000;
+    const maxChars = 10000;
 
     if (!descriptionInput || !descriptionError || !descriptionSubText) return true;
 
