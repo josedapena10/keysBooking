@@ -154,17 +154,34 @@ function setOptimizedImgSrc(img, rawUrl, transformFn, tplName) {
 }
 
 const PROPERTY_HERO_OR_HEADER_SELECTOR = '.images-stack .listingheader_image, [data-element^="ListingImage"]';
-// Gallery grid + full-screen photo viewer share the same xlarge URL, so each photo downloads once.
-const PROPERTY_GALLERY_SELECTOR =
-    '.allphotos_image, [w-el="ImageModulPage"], .swiper-detail-image, [w-el="ImageDetailImage"]';
+// "Show all photos" grid. Uses large (800px): xlarge came to ~46 MB for a 59-photo home.
+const PROPERTY_GRID_SELECTOR = '.allphotos_image, [w-el="ImageModulPage"]';
+const PROPERTY_GALLERY_SELECTOR = '.swiper-detail-image, [w-el="ImageDetailImage"]';
 const PROPERTY_PREVIEW_SELECTOR = '.bedroomphotos_image';
 const PROPERTY_PHOTO_SELECTOR = [
     PROPERTY_HERO_OR_HEADER_SELECTOR,
+    PROPERTY_GRID_SELECTOR,
     PROPERTY_GALLERY_SELECTOR,
     PROPERTY_PREVIEW_SELECTOR,
 ].join(', ');
 
+/**
+ * Webflow marks the grid image loading="eager", so every photo of the home downloaded on page load,
+ * before the grid was opened. Lazy images in a hidden grid wait until it opens and they scroll near.
+ */
+function makeGridImgLazy(img) {
+    if (img.loading !== 'lazy') {
+        img.loading = 'lazy';
+    }
+}
+
+// The template Wized copies for each photo, so the copies start out lazy.
+document.querySelectorAll(PROPERTY_GRID_SELECTOR).forEach(makeGridImgLazy);
+
 function optimizePropertyImg(img) {
+    if (img.matches(PROPERTY_GRID_SELECTOR)) {
+        makeGridImgLazy(img); // before the URL changes, so the new request is already lazy
+    }
     const raw = getRawVaultUrlFromImg(img);
     if (!raw) {
         return;
@@ -175,6 +192,8 @@ function optimizePropertyImg(img) {
         } else {
             setOptimizedImgSrc(img, raw, xanoPropertyPreviewImageUrl, 'large.jpg');
         }
+    } else if (img.matches(PROPERTY_GRID_SELECTOR)) {
+        setOptimizedImgSrc(img, raw, xanoPropertyPreviewImageUrl, 'large.jpg');
     } else if (img.matches(PROPERTY_GALLERY_SELECTOR)) {
         setOptimizedImgSrc(img, raw, xanoPropertyGalleryImageUrl, 'xlarge.jpg');
     } else if (img.matches(PROPERTY_PREVIEW_SELECTOR)) {
