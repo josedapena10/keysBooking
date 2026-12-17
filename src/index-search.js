@@ -90,6 +90,12 @@ document.addEventListener('DOMContentLoaded', function () {
     let userAge = null;
     let userDataLoaded = false;
 
+    // Hotel preview: this account also sees hotel rooms that aren't published yet.
+    // Xano checks the login itself, so the id here only decides which endpoint to ask.
+    const HOTEL_PREVIEW_USER_ID = 58;
+    let hotelPreviewToken = null;
+    let searchedWithoutHotelPreview = false;
+
     // Helper function to wait for user data to be loaded
     async function waitForUserData(timeout = 5000) {
         return new Promise((resolve) => {
@@ -123,6 +129,12 @@ document.addEventListener('DOMContentLoaded', function () {
             // User is signed in, wait for Load_user
             const requestName = 'Load_user'; // Ensure this matches the actual request name
             await Wized.requests.waitFor(requestName);
+
+            if (Wized.data.r.Load_user.status === 200 && Wized.data.r.Load_user.data.id === HOTEL_PREVIEW_USER_ID) {
+                hotelPreviewToken = hasToken;
+                // The first search may have gone out before the account loaded
+                if (searchedWithoutHotelPreview) fetchPropertySearchResults();
+            }
 
             if (Wized.data.r.Load_user.status === 200 && Wized.data.r.Load_user.data.Birth_Date) {
                 const birthDateStr = Wized.data.r.Load_user.data.Birth_Date; // e.g. "1999-07-18"
@@ -8994,9 +9006,20 @@ document.addEventListener('DOMContentLoaded', function () {
 
             // Make the API request as GET with query parameters
             const apiUrl = `https://xruq-v9q0-hayo.n7c.xano.io/api:WurmsjHX/property_search_v2?${params.toString()}`;
-            const response = await fetch(apiUrl, {
-                method: 'GET'
-            });
+            let response = null;
+            if (hotelPreviewToken) {
+                const previewUrl = apiUrl.replace('/property_search_v2?', '/hotel/preview_search?');
+                response = await fetch(previewUrl, {
+                    headers: { Authorization: `Bearer ${hotelPreviewToken}` }
+                }).catch(() => null);
+            } else {
+                searchedWithoutHotelPreview = true;
+            }
+            if (!response || !response.ok) {
+                response = await fetch(apiUrl, {
+                    method: 'GET'
+                });
+            }
 
             // Check if the response is ok
             if (!response.ok) {

@@ -4974,6 +4974,14 @@ document.addEventListener('DOMContentLoaded', () => {
         });
       }
 
+      // Hotel rooms have no cleaning fee: hide the row instead of showing the Webflow placeholder
+      if (r.Load_Property_Details?.data?.property?.venue_id &&
+        !Number(r.Load_Property_Calendar_Query.data.dateRange_cleaningFee)) {
+        cleaningFeeAmountElements.forEach(element => {
+          if (element.parentElement) element.parentElement.style.display = 'none';
+        });
+      }
+
       // Update Service Fee Amount
       const serviceFeeAmountElements = document.querySelectorAll('[data-element="Service_Fee_Amount"]');
       if (serviceFeeAmountElements.length > 0 && r.Load_Property_Calendar_Query.data.dateRange_serviceFee) {
@@ -25850,3 +25858,29 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
+// Hotel rooms that aren't published yet (is_active = false) are only shown to HOTEL_PREVIEW_USER_ID.
+// Everyone else goes to the homepage. Homes (no venue_id) are never affected.
+(function () {
+    const HOTEL_PREVIEW_USER_ID = 58;
+    window.Wized = window.Wized || [];
+    window.Wized.push(async (Wized) => {
+        try {
+            await Wized.requests.waitFor('Load_Property_Details');
+            const property = Wized.data.r.Load_Property_Details?.data?.property;
+            if (!property || !property.venue_id || property.is_active) return;
+
+            document.documentElement.style.visibility = 'hidden';
+            if (Wized.data.c?.token) {
+                await Promise.race([
+                    Wized.requests.waitFor('Load_user'),
+                    new Promise((resolve) => setTimeout(resolve, 15000))
+                ]);
+            }
+            if (Wized.data.r.Load_user?.data?.id === HOTEL_PREVIEW_USER_ID) {
+                document.documentElement.style.visibility = '';
+            } else {
+                window.location.replace('/');
+            }
+        } catch (_err) { /* leave the page as it is */ }
+    });
+})();
