@@ -250,8 +250,8 @@ function truncateToFit(element) {
 
           // Check if the listing is active
           const propertyData = Wized.data.r.Load_Property_Details?.data?.property;
-          if (propertyData && propertyData.is_active === false) {
-            // Redirect to home page if listing is not active
+          if (propertyData && propertyData.is_active === false && !propertyData.venue_id) {
+            // Redirect to home page if listing is not active (hotel rooms: see the check at the end of this file)
             window.location.href = '/';
             return;
           }
@@ -25870,17 +25870,23 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!property || !property.venue_id || property.is_active) return;
 
             document.documentElement.style.visibility = 'hidden';
-            if (Wized.data.c?.token) {
-                await Promise.race([
-                    Wized.requests.waitFor('Load_user'),
-                    new Promise((resolve) => setTimeout(resolve, 15000))
-                ]);
+            // Ask Xano directly, so this doesn't depend on when Wized loads the account
+            const token = Wized.data.c?.token;
+            let userId = null;
+            if (token) {
+                const response = await fetch('https://xruq-v9q0-hayo.n7c.xano.io/api:WurmsjHX/auth/me', {
+                    headers: { Authorization: `Bearer ${token}` }
+                }).catch(() => null);
+                if (response && response.ok) userId = (await response.json()).id;
             }
-            if (Wized.data.r.Load_user?.data?.id === HOTEL_PREVIEW_USER_ID) {
+            if (userId === HOTEL_PREVIEW_USER_ID) {
                 document.documentElement.style.visibility = '';
             } else {
                 window.location.replace('/');
             }
-        } catch (_err) { /* leave the page as it is */ }
+        } catch (_err) {
+            // Never show a hidden room because the check failed
+            if (document.documentElement.style.visibility === 'hidden') window.location.replace('/');
+        }
     });
 })();
